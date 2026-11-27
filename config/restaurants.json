@@ -1,0 +1,10 @@
+{
+  "_about": "Where each resort's ON-MOUNTAIN restaurants come from: the resort's own curated list, never a guess from altitude (Tignes' villages sit at 2,100 m, above some mountain restaurants). A 'woody_playlist' is the JSON feed behind a Raccourci 'Woody' resort site's listing page (Apidae tourist data): find it by opening the listing in a browser and reading the network requests for /api/render/.../playlist/<id>/<lang>/json. 'menus' holds hand-checked menu links by the source's sheet id, since the tourist-office data has a menu field that no restaurant fills in. Trial: Val d'Isere only (27 Nov 2026).",
+  "val-disere": {
+    "parser": "woody_playlist",
+    "list": "Restaurants d'altitude - hiver",
+    "page": "https://www.valdisere.com/en/val-disere-in-winter/skiing-winter-fun/mountain-restaurants/",
+    "url": "https://www.valdisere.com/api/render/website_v2/valdisere/playlist/42346/en_GB/json",
+    "menus": {}
+  }
+}
