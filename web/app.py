@@ -207,6 +207,20 @@ def resorts_table():
     return render_template("resorts.html", rows=rows, status=collection_status())
 
 
+def _planned_dates(resort_id: str) -> dict:
+    """This season's announced dates for one resort (config/season_dates.json)."""
+    path = os.path.join(os.path.dirname(__file__), "..", "config", "season_dates.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            entry = json.load(f).get("resorts", {}).get(resort_id) or {}
+    except (OSError, ValueError):
+        return {}
+    # A later revision wins over the date first announced.
+    return {k: entry.get("revised", {}).get(k) if isinstance(entry.get("revised"), dict)
+               and entry["revised"].get(k) else entry.get(k)
+            for k in ("early", "open", "close")}
+
+
 @app.route("/resort/<resort_id>")
 def resort_detail(resort_id: str):
     with cursor() as cur:
@@ -224,13 +238,28 @@ def resort_detail(resort_id: str):
     days = request.args.get("days", 30, type=int)
     days = max(1, min(days, 365))
     start_md, end_md = _trip_window()
+    # When lifts first ran this season, from the readings themselves, to set
+    # against the announced opening.
+    today = datetime.now(timezone.utc).date()
+    # From 1 October: glacier resorts report lifts running through the summer,
+    # which says nothing about when the winter began.
+    season_start = date(today.year if today.month >= 8 else today.year - 1, 10, 1)
+    with cursor() as cur:
+        cur.execute("""
+            SELECT MIN(snapshot_date) AS first_reading,
+                   MIN(snapshot_date) FILTER (WHERE lifts_open > 0) AS first_open
+            FROM snapshots WHERE resort_id = %s AND snapshot_date >= %s
+        """, (resort_id, season_start))
+        opened = cur.fetchone() or {}
     return render_template("resort.html",
                            resort=resort,
                            resort_id=resort_id,
                            history=get_history(resort_id, days),
                            lift_history=get_lift_history(resort_id, days),
                            days=days, weeks=TRIP_WEEKS,
-                           start_md=start_md, end_md=end_md)
+                           start_md=start_md, end_md=end_md,
+                           planned=_planned_dates(resort_id),
+                           opened={k: _plain(v) for k, v in opened.items()})
 
 
 def _plain(v):
@@ -1063,7 +1092,19 @@ SO_FAR_MEASURES = {
     "temp_mean": "temp_mean_c", "temp_max": "temp_max_c", "temp_min": "temp_min_c",
     "snowfall": "snowfall_cm", "precip": "precipitation_mm",
     "gust": "wind_gust_max_kmh", "sunshine": "sunshine_hours",
+    # Metres in the table, centimetres here; see _so_far_value.
+    "snow_depth": "snow_depth_model_m",
 }
+
+
+def _so_far_value(k: str, v):
+    if v is None:
+        return None
+    v = float(v)
+    if k == "snow_depth":
+        # A glaciated cell sits on ERA5's fixed ceiling, not a snowpack.
+        return None if v >= GLACIER_CEILING_M else round(v * 100)
+    return round(v, 1)
 # Seasons run 1 August to 31 July. Days are placed on the calendar of a season
 # with no 29 February (2001/02), so every season lines up day for day; the odd
 # 29 February is left out rather than shifting the rest of that spring by one.
@@ -1098,7 +1139,11 @@ def api_season_so_far(resort_id: str):
         return jsonify({"error": "the window must run forward within one season "
                                  "(August to July)"}), 400
 
-    cols = ", ".join(f"{c} AS {k}" for k, c in SO_FAR_MEASURES.items())
+    # ?measures=snowfall,snow_depth trims the payload for a page that needs
+    # only a couple of them; the default is every measure.
+    want = [k for k in (request.args.get("measures") or "").split(",") if k in SO_FAR_MEASURES]
+    measures = {k: SO_FAR_MEASURES[k] for k in (want or SO_FAR_MEASURES)}
+    cols = ", ".join(f"{c} AS {k}" for k, c in measures.items())
     with cursor() as cur:
         cur.execute("SELECT name, top_altitude_m FROM resorts WHERE id = %s", (resort_id,))
         meta = cur.fetchone()
@@ -1121,11 +1166,10 @@ def api_season_so_far(resort_id: str):
         if i is None or not ia <= i <= ib:
             continue
         s = r["date"].year if r["date"].month >= 8 else r["date"].year - 1
-        rec = seasons.setdefault(s, {k: [None] * n for k in SO_FAR_MEASURES} | {"_n": 0})
+        rec = seasons.setdefault(s, {k: [None] * n for k in measures} | {"_n": 0})
         rec["_n"] += 1
-        for k in SO_FAR_MEASURES:
-            v = r[k]
-            rec[k][i - ia] = None if v is None else round(float(v), 1)
+        for k in measures:
+            rec[k][i - ia] = _so_far_value(k, r[k])
 
     today = datetime.now(timezone.utc).date()
     current = today.year if today.month >= 8 else today.year - 1

@@ -61,6 +61,12 @@
   .link-lift { background: #ebf8ff; }
   .hol { background: #fffbeb; }
   svg text { font-family: inherit; }
+  .snow-now .stat-v { font-size: 1.75rem; }
+  .stat.lead { background: #ebf4ff; border-color: #bcd6f5; }
+  .key { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.76rem; color: var(--ink-2);
+         margin-top: 0.35rem; }
+  .key i { display: inline-block; width: 18px; height: 0; vertical-align: middle;
+           margin-right: 0.3rem; border-top: 3px solid; }
 </style>
 </head>
 <body>
@@ -78,6 +84,29 @@
     {{ countries.get(resort.country, resort.country) }} ·
     {% if resort.area %}{{ resort.area }} · {% endif %}top lift at {{ resort.top_altitude_m }} m
   </p>
+
+  <!-- 0a. snow and lifts right now -->
+  <div class="card">
+    <h2>Snow and lifts right now</h2>
+    <p class="sub">The latest from the resort's own report and the weather model,
+       collected twice a day.</p>
+    <div class="stats snow-now" id="now"></div>
+    <p class="note" id="nowNote"></p>
+  </div>
+
+  <!-- 0b. the season so far -->
+  <div class="card">
+    <h2>This season so far</h2>
+    <p class="sub">Since 1 October, from the ERA5 reanalysis at summit height, against
+       the same days in earlier seasons. Choose how far back "normal" reaches: the last
+       few seasons may be a fairer yardstick than 35 years.</p>
+    <div class="weeks" id="sfMeasure" style="margin-bottom:0.35rem;"></div>
+    <div class="weeks" id="sfBase" style="margin-bottom:0.6rem;"></div>
+    <div class="stats" id="sfStats"></div>
+    <div id="sfChart"><div class="note">Loading the season…</div></div>
+    <div class="key" id="sfKey"></div>
+    <p class="note" id="sfNote" style="margin-top:0.4rem;"></p>
+  </div>
 
   <div class="weeks">
     <span>Your week:</span>
@@ -144,9 +173,10 @@
 
   <!-- 5. the record -->
   <div class="card">
-    <h2>The lift record</h2>
+    <h2>The lift and snow record</h2>
     {% if history %}
-    <p class="sub">Share of lifts open at midday, for the last {{ days }} days on record
+    <p class="sub">Share of lifts open at midday (bars, left axis) and the snow depth the
+       resort reports (lines, right axis), for the last {{ days }} days on record
        (to {{ history[-1].snapshot_date }}). Orange bars are UK school holidays.</p>
     <div class="weeks" style="margin-bottom:0.6rem;">
       <span>Show:</span>
@@ -263,6 +293,284 @@ function stat(value, label, note) {
     note ? el("div", { class: "stat-n", text: note }) : null);
 }
 
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const PLANNED = {{ planned | tojson }};       // announced this season: early, open, close
+const OPENED = {{ opened | tojson }};         // from the readings: first_reading, first_open
+const isoDay = v => new Date(v).toISOString().slice(0, 10);       // HTTP date -> 2026-11-27
+const dayLabel = iso => +iso.slice(8, 10) + " " + MONTHS[+iso.slice(5, 7) - 1];
+const mdLabel = md => +md.slice(3) + " " + MONTHS[+md.slice(0, 2) - 1];
+const seasonLabel = y => y + "/" + String((y + 1) % 100).padStart(2, "0");
+const fmt = (v, dp) => v.toLocaleString("en-GB", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+
+/* ---------- snow and lifts right now ---------- */
+(function snowNow() {
+  // Decimals arrive as strings ("2.6"); make every number a number.
+  const num = v => v == null || v === "" ? null : Number(v);
+  const rows = {{ history | tojson }}.map(r => ({ ...r, day: isoDay(r.snapshot_date),
+    fresh_snow_cm: num(r.fresh_snow_cm), pct_lifts_open: num(r.pct_lifts_open),
+    snow_depth_mountain_cm: num(r.snow_depth_mountain_cm), snow_depth_valley_cm: num(r.snow_depth_valley_cm) }));
+  const host = document.getElementById("now"), note = document.getElementById("nowNote");
+  if (!rows.length) { host.appendChild(el("div", { class: "note", text: "No readings yet." })); return; }
+  const last = rows[rows.length - 1];
+  const age = r => (new Date(last.day) - new Date(r.day)) / 864e5;
+  const latest = k => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][k] != null) return rows[i]; return null; };
+  const ago = r => r.day === last.day ? "today's report" : "report of " + dayLabel(r.day);
+  // A depth not repeated for over ten days is left out rather than shown as current.
+  const fresh = r => r && age(r) <= 10 ? r : null;
+  const top = fresh(latest("snow_depth_mountain_cm")), low = fresh(latest("snow_depth_valley_cm"));
+
+  if (top)
+    host.appendChild(el("div", { class: "stat lead" },
+      el("div", { class: "stat-v", text: top.snow_depth_mountain_cm + " cm" }),
+      el("div", { class: "stat-l", text: "snow on the upper slopes" }),
+      el("div", { class: "stat-n", text: "resort's " + ago(top) })));
+  if (low)
+    host.appendChild(stat(low.snow_depth_valley_cm + " cm", "snow in the village", "resort's " + ago(low)));
+
+  // New snow: the weather model's daily total for each collected day.
+  const week = rows.filter(r => age(r) < 7);
+  const newSnow = week.reduce((a, r) => a + (r.fresh_snow_cm || 0), 0);
+  const falls = rows.filter(r => r.fresh_snow_cm >= 1);
+  const lastFall = falls.length ? falls[falls.length - 1] : null;
+  host.appendChild(el("div", { class: "stat" + (top ? "" : " lead") },
+    el("div", { class: "stat-v", text: fmt(newSnow, 0) + " cm" }),
+    el("div", { class: "stat-l", text: "new snow in the last 7 days" }),
+    el("div", { class: "stat-n", text: lastFall
+      ? "last fall " + dayLabel(lastFall.day) + ": " + fmt(lastFall.fresh_snow_cm, 0) + " cm (weather model)"
+      : "weather model; none in the last " + rows.length + " days" })));
+
+  // Lifts: the count when any are running, else when the season is due.
+  const today = last.day;
+  if (last.lifts_total && last.lifts_open > 0) {
+    host.appendChild(stat(last.lifts_open + " / " + last.lifts_total, "lifts open",
+      fmt(last.pct_lifts_open, 0) + "% at the " + (last.slot || "midday") + " reading"
+      + (PLANNED.open && PLANNED.open > today ? "; main opening " + dayLabel(PLANNED.open) : "")));
+  } else {
+    const due = PLANNED.open && PLANNED.open >= today ? PLANNED.open : null;
+    host.appendChild(stat(last.lifts_total ? "0 / " + last.lifts_total : "—",
+      last.lifts_total ? "lifts open" : "no lift count from this resort",
+      due ? "opening planned for " + dayLabel(due) : null));
+  }
+  if (!top && !low)
+    note.textContent = "The resort's report gives no snow depth just now; the chart below "
+      + "has the modelled depth at the summit.";
+})();
+
+/* ---------- this season so far ---------- */
+const SF_MEASURES = {
+  snowfall:   { label: "Snowfall since 1 Oct", unit: "cm", cum: true },
+  snow_depth: { label: "Snow depth at the summit", unit: "cm" },
+};
+const SF_BASES = [[5, "Last 5 seasons"], [10, "Last 10"], [20, "Last 20"], [0, "Every season since 1991"]];
+let SF = null, sfMeasure = "snowfall", sfBase = 0;
+try { const b = localStorage.getItem("sfBase"); if (b !== null && SF_BASES.some(x => x[0] === +b)) sfBase = +b; } catch (e) {}
+
+function sfSeries(s) {
+  const v = s[sfMeasure];
+  if (!SF_MEASURES[sfMeasure].cum) return v.slice();
+  let t = 0;
+  return v.map(x => x == null ? null : (t += x));
+}
+function quantile(sorted, q) {
+  const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+/* This season's opening, as markers: what was announced and what the readings
+   show. Only for the season under way; earlier seasons have no such record. */
+function openingMarks() {
+  const marks = [];
+  if (PLANNED.early) marks.push({ iso: PLANNED.early, label: "glacier/early opening", kind: "plan" });
+  if (PLANNED.open) marks.push({ iso: PLANNED.open, label: "planned opening", kind: "plan" });
+  if (OPENED.first_open) {
+    const already = OPENED.first_open === OPENED.first_reading;
+    marks.push({ iso: OPENED.first_open, kind: "seen",
+      label: already ? "lifts running when records began" : "lifts first ran" });
+  }
+  return marks;
+}
+
+function drawSoFar() {
+  const M = SF_MEASURES[sfMeasure];
+  const mp = document.getElementById("sfMeasure"), bp = document.getElementById("sfBase");
+  const chart = document.getElementById("sfChart"), stats = document.getElementById("sfStats");
+  const key = document.getElementById("sfKey"), note = document.getElementById("sfNote");
+  for (const n of [mp, bp, chart, stats, key]) n.innerHTML = "";
+  note.textContent = "";
+  mp.appendChild(el("span", { text: "Show:" }));
+  for (const [k, m] of Object.entries(SF_MEASURES)) {
+    if (k === "snow_depth" && !SF.hasDepth) continue;
+    mp.appendChild(el("button", { class: "pill" + (k === sfMeasure ? " active" : ""), text: m.label,
+      onclick: () => { sfMeasure = k; drawSoFar(); } }));
+  }
+  bp.appendChild(el("span", { text: "Compare with:" }));
+  for (const [n, label] of SF_BASES)
+    bp.appendChild(el("button", { class: "pill" + (n === sfBase ? " active" : ""), text: label,
+      onclick: () => { sfBase = n; try { localStorage.setItem("sfBase", n); } catch (e) {} drawSoFar(); } }));
+
+  const allPast = SF.seasons.filter(s => !s.current && s[sfMeasure].some(v => v != null));
+  const past = sfBase ? allPast.slice(-sfBase) : allPast;
+  const cur = SF.seasons.find(s => s.current);
+  if (!past.length) { chart.appendChild(el("p", { class: "note", text: "No earlier seasons to compare with." })); return; }
+  const curS = cur ? sfSeries(cur) : [];
+  const lastIdx = curS.reduce((k, v, i) => v != null ? i : k, -1);
+  const pastS = past.map(s => ({ season: s.season, v: sfSeries(s) }));
+  const nDays = SF.days.length;
+  const baseName = sfBase ? "the last " + past.length + " seasons"
+                          : "every season since " + seasonLabel(past[0].season);
+
+  // Each day: the baseline's mean and its middle 80%.
+  const band = SF.days.map((_, i) => {
+    const v = pastS.map(p => p.v[i]).filter(x => x != null).sort((a, b) => a - b);
+    if (!v.length) return null;
+    return { mean: v.reduce((a, b) => a + b, 0) / v.length, lo: quantile(v, 0.1), hi: quantile(v, 0.9) };
+  });
+
+  // Headline tiles, at the last day ERA5 has for this season.
+  if (lastIdx >= 0 && band[lastIdx]) {
+    const mine = curS[lastIdx], avg = band[lastIdx].mean;
+    const others = pastS.map(p => p.v[lastIdx]).filter(x => x != null);
+    const rank = others.filter(x => x > mine).length + 1, of = others.length + 1;
+    const asOf = mdLabel(SF.days[lastIdx]), third = Math.ceil(of / 3);
+    stats.appendChild(el("div", { class: "stat lead" },
+      el("div", { class: "stat-v", text: fmt(mine, 0) + " " + M.unit }),
+      el("div", { class: "stat-l", text: M.cum ? "snowfall so far this season" : "snow depth at the summit" }),
+      el("div", { class: "stat-n", text: "to " + asOf + " " + seasonLabel(cur.season).slice(0, 4) })));
+    stats.appendChild(stat(avg > 0 ? fmt(mine / avg * 100, 0) + "%" : "—",
+      "of normal for " + asOf, "normal: " + fmt(avg, 0) + " " + M.unit + ", the average of " + baseName));
+    stats.appendChild(stat(rank + " of " + of,
+      M.cum ? "snowiest start, counting this one" : "deepest on " + asOf + ", counting this one",
+      rank <= third ? "near the top" : rank > of - third ? "near the bottom" : "middle of the pack"));
+    const end = nDays - 1;
+    if (end > lastIdx && band[end]) {
+      const v = pastS.map(p => p.v[end]).filter(x => x != null);
+      stats.appendChild(stat(fmt(band[end].mean, 0) + " " + M.unit, "normal by " + mdLabel(SF.days[end]),
+        past.length > 10
+          ? "8 seasons in 10 fell within " + fmt(band[end].lo, 0) + "–" + fmt(band[end].hi, 0) + " " + M.unit
+          : "those seasons ranged " + fmt(Math.min(...v), 0) + "–" + fmt(Math.max(...v), 0) + " " + M.unit));
+    }
+  }
+
+  // The chart.
+  // Drawn at the container's own width (within limits) so labels stay legible on a phone.
+  const W = Math.max(440, Math.min(1000, chart.clientWidth || 1000));
+  const H = W < 700 ? 300 : 330, m = { l: 44, r: 12, t: 28, b: 28 };
+  const ys = [];
+  for (const b of band) if (b) ys.push(b.hi);
+  for (const v of curS) if (v != null) ys.push(v);
+  if (past.length <= 10) for (const p of pastS) for (const v of p.v) if (v != null) ys.push(v);
+  const y1 = Math.max(10, ...ys) * 1.06;
+  const X = i => m.l + i / Math.max(1, nDays - 1) * (W - m.l - m.r);
+  const Y = v => H - m.b - v / y1 * (H - m.t - m.b);
+  const svg = el("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, style: "display:block;" });
+  const step = [10, 20, 50, 100, 200, 500].find(s => y1 / s <= 6) || 1000;
+  for (let v = 0; v <= y1; v += step) {
+    svg.appendChild(el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: GRID }));
+    svg.appendChild(el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: MUTED, text: fmt(v, 0) }));
+  }
+  svg.appendChild(el("text", { x: m.l - 6, y: m.t - 12, "text-anchor": "end", "font-size": 11, fill: INK2, text: M.unit }));
+  SF.days.forEach((d, i) => {
+    if (d.slice(3) !== "01") return;
+    svg.appendChild(el("text", { x: X(i) + 4, y: H - 10, "font-size": 11, fill: MUTED, text: MONTHS[+d.slice(0, 2) - 1] }));
+    if (i) svg.appendChild(el("line", { x1: X(i), x2: X(i), y1: m.t, y2: H - m.b, stroke: GRID }));
+  });
+  const path = vals => {
+    let d = "", pen = false;
+    vals.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      d += (pen ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); pen = true;
+    });
+    return d;
+  };
+  if (past.length > 10) {
+    const pts = band.map((b, i) => b && [X(i), Y(b.hi), Y(b.lo)]).filter(Boolean);
+    svg.appendChild(el("path", { fill: BLUE, opacity: 0.13,
+      d: "M" + pts.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L")
+       + "L" + pts.slice().reverse().map(p => p[0].toFixed(1) + " " + p[2].toFixed(1)).join("L") + "Z" }));
+  } else {
+    for (const p of pastS)
+      svg.appendChild(el("path", { d: path(p.v), fill: "none", stroke: MUTED, "stroke-width": 1.2, opacity: 0.6 },
+        el("title", { text: seasonLabel(p.season) })));
+  }
+  svg.appendChild(el("path", { d: path(band.map(b => b && b.mean)), fill: "none", stroke: INK2,
+    "stroke-width": 2, "stroke-dasharray": "6 4" }));
+
+  // This season's opening dates.
+  const idxOf = iso => SF.days.indexOf(iso.slice(5));
+  const shown = [];
+  for (const mk of openingMarks()) {
+    const i = idxOf(mk.iso);
+    if (i < 0) continue;
+    const seen = mk.kind === "seen";
+    const row = shown.filter(s => Math.abs(s - X(i)) < 150).length;
+    shown.push(X(i));
+    svg.appendChild(el("line", { x1: X(i), x2: X(i), y1: m.t - 4 + row * 13, y2: H - m.b,
+      stroke: seen ? "#276749" : INK2, "stroke-width": seen ? 2 : 1.2,
+      "stroke-dasharray": seen ? "" : "3 3" }));
+    svg.appendChild(el("text", { x: X(i) + 4, y: m.t + 4 + row * 13, "font-size": 11,
+      fill: seen ? "#276749" : INK2, text: mk.label + ", " + dayLabel(mk.iso) }));
+  }
+
+  if (lastIdx >= 0) {
+    svg.appendChild(el("path", { d: path(curS), fill: "none", stroke: BLUE, "stroke-width": 3 }));
+    svg.appendChild(el("circle", { cx: X(lastIdx), cy: Y(curS[lastIdx]), r: 5, fill: BLUE }));
+  }
+  // Hover readout: an invisible column per day.
+  const tip = el("text", { x: W - m.r, y: 12, "text-anchor": "end", "font-size": 12, fill: INK2 });
+  const colW = (W - m.l - m.r) / Math.max(1, nDays - 1);
+  SF.days.forEach((d, i) => {
+    const c = el("rect", { x: X(i) - colW / 2, y: m.t, width: colW + 0.5, height: H - m.t - m.b, fill: "transparent" });
+    c.addEventListener("mouseenter", () => {
+      tip.textContent = mdLabel(d) + ": normal " + (band[i] ? fmt(band[i].mean, 0) + " " + M.unit : "—")
+        + (curS[i] != null ? ", this season " + fmt(curS[i], 0) + " " + M.unit : "");
+    });
+    svg.appendChild(c);
+  });
+  svg.addEventListener("mouseleave", () => { tip.textContent = ""; });
+  svg.appendChild(tip);
+  chart.appendChild(svg);
+
+  const keyItem = (style, text) => key.appendChild(el("span", {}, el("i", { style }), document.createTextNode(text)));
+  keyItem("border-color:" + BLUE, cur ? seasonLabel(cur.season) : "this season");
+  keyItem("border-color:" + INK2 + ";border-top-style:dashed", "average of " + baseName);
+  if (past.length > 10) keyItem("border-top-width:10px;border-color:rgba(42,120,214,0.2)", "8 seasons in 10 fell in here");
+  else keyItem("border-top-width:1px;border-color:" + MUTED, "each earlier season (hover for which)");
+  if (openingMarks().length) {
+    keyItem("width:0;height:12px;border-top:0;border-left:1.2px dashed " + INK2, "announced dates");
+    keyItem("width:0;height:12px;border-top:0;border-left:2px solid #276749", "lifts seen running");
+  }
+
+  note.textContent = "ERA5 runs about a week behind, so this season stops at "
+    + (SF.last_date ? dayLabel(SF.last_date) : "—") + "; the card above covers the days since. "
+    + (M.cum ? "Snowfall is the model's total for the summit grid cell, not a measured depth."
+             : "Depth is modelled for the grid cell around the summit, not measured on the piste: read it for the shape against other seasons.");
+}
+
+(function loadSoFar() {
+  const now = new Date(), month = now.getMonth() + 1;
+  const host = document.getElementById("sfChart");
+  if (month === 8 || month === 9) {
+    host.innerHTML = '<p class="note">The season so far starts on 1 October.</p>';
+    return;
+  }
+  // Run the window six weeks past today, so "normal" shows where things usually head.
+  const ahead = new Date(now.getTime() + 42 * 864e5);
+  const am = ahead.getMonth() + 1;
+  let to = am === 8 || am === 9 ? "07-31"
+    : String(am).padStart(2, "0") + "-" + String(ahead.getDate()).padStart(2, "0");
+  if (to === "02-29") to = "02-28";
+  fetch(`/api/season-so-far/${RESORT}.json?from=10-01&to=${to}&measures=snowfall,snow_depth`)
+    .then(r => r.json())
+    .then(d => {
+      if (d.error || !d.seasons || !d.seasons.length) {
+        host.textContent = d.error || "No climate record for this resort."; return;
+      }
+      // A glaciated cell has no earlier depths to compare with (ERA5's ceiling).
+      d.hasDepth = d.seasons.filter(s => !s.current && s.snow_depth.some(v => v != null)).length >= 5;
+      SF = d; drawSoFar();
+    })
+    .catch(() => { host.textContent = "Could not load the season so far."; });
+})();
+
 /* ---------- the week: lifts ---------- */
 fetch(`/api/outlook.json?from=${FROM}&to=${TO}&days=7`)
   .then(r => r.json())
@@ -301,8 +609,6 @@ const METRICS = {
   temp_mean:  { label: "Summit temperature", unit: "°C", dp: 1 },
 };
 let CLIM = null, metric = "snow_depth";
-const seasonLabel = y => y + "/" + String((y + 1) % 100).padStart(2, "0");
-
 // Least squares with a rough 95% interval, as in the explorer's climate tab.
 function trend(pts) {
   const n = pts.length;
@@ -318,8 +624,6 @@ function trend(pts) {
   return { slope, intercept, lo: slope - half, hi: slope + half,
            significant: (slope - half) * (slope + half) > 0 };
 }
-const fmt = (v, dp) => v.toLocaleString("en-GB", { minimumFractionDigits: dp, maximumFractionDigits: dp });
-
 function drawClimate() {
   const host = document.getElementById("climChart"), note = document.getElementById("climNote");
   const pills = document.getElementById("metricPills");
@@ -418,13 +722,26 @@ if (historyData.length && document.getElementById("pctChart")) {
     data: { labels: historyData.map(r => new Date(r.snapshot_date).toLocaleDateString(
               "en-GB", { day: "numeric", month: "short", timeZone: "UTC" })),
             datasets: [{ label: "% lifts open", data: historyData.map(r => r.pct_lifts_open),
-                         backgroundColor: bg }] },
+                         backgroundColor: bg, yAxisID: "y", order: 2 },
+                       ...[["snow_depth_mountain_cm", "Snow, upper slopes", "#1a4d8f"],
+                           ["snow_depth_valley_cm", "Snow, village", "#7aa7d9"]]
+                         .filter(([k]) => historyData.some(r => r[k] != null))
+                         .map(([k, label, c]) => ({ type: "line", label, yAxisID: "snow", order: 1,
+                           data: historyData.map(r => r[k]), borderColor: c, backgroundColor: c,
+                           borderWidth: 2, pointRadius: 2, spanGaps: true }))] },
     options: {
       responsive: true,
-      scales: { y: { min: 0, max: 100, ticks: { callback: v => v + "%" } } },
+      scales: { y: { min: 0, max: 100, ticks: { callback: v => v + "%" } },
+                snow: { position: "right", min: 0, grid: { drawOnChartArea: false },
+                        display: historyData.some(r => r.snow_depth_mountain_cm != null
+                                                    || r.snow_depth_valley_cm != null),
+                        ticks: { callback: v => v + " cm" } } },
       plugins: {
-        legend: { display: false },
+        legend: { display: historyData.some(r => r.snow_depth_mountain_cm != null
+                                              || r.snow_depth_valley_cm != null),
+                  labels: { boxWidth: 12, font: { size: 11 } } },
         tooltip: { callbacks: { label: ctx => {
+          if (ctx.dataset.yAxisID === "snow") return ctx.dataset.label + ": " + ctx.parsed.y + " cm";
           const r = historyData[ctx.dataIndex];
           let s = `${r.lifts_open}/${r.lifts_total} lifts (${ctx.parsed.y?.toFixed(0)}%)`;
           if (r.holiday_name) s += " — " + r.holiday_name;
