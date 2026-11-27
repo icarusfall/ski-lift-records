@@ -149,6 +149,9 @@ def _parse_km(html: str) -> tuple[float | None, float | None]:
     return None, None
 
 
+BLOCKED = "bergfex blocked (Cloudflare 403 challenge)"
+
+
 def scrape(resort_id: str, bergfex_slug: str) -> ResortSnapshot:
     _rate_limit()
     snapshot = ResortSnapshot(resort_id=resort_id, source="bergfex.com")
@@ -156,6 +159,13 @@ def scrape(resort_id: str, bergfex_slug: str) -> ResortSnapshot:
 
     try:
         resp = requests.get(url, headers=HEADERS, timeout=20)
+        if resp.status_code == 403 and "cloudflare" in resp.headers.get("server", "").lower():
+            # Since ~17 Nov 2026 bergfex answers with a bot challenge. Say so
+            # plainly rather than as a parse failure; the project does not
+            # try to get past bot checks.
+            snapshot.error = BLOCKED
+            snapshot.error_is_final = True     # retrying a bot check is pointless
+            return snapshot
         resp.raise_for_status()
         html = resp.text
     except Exception as e:

@@ -1,6 +1,6 @@
 """Scraper registry — maps scraper type name to scrape function."""
 from .base import ResortSnapshot, SourceReading
-from . import cervinia, saas_fee, lumiplan, kgpistes, laplagne, lesmenuires, les3vallees, skiarlberg, zermatt, bergfex
+from . import cervinia, saas_fee, lumiplan, kgpistes, laplagne, lesmenuires, les3vallees, skiarlberg, zermatt, montgenevre, bergfex, snow
 
 
 def _reading(snap: ResortSnapshot) -> SourceReading:
@@ -37,6 +37,8 @@ def _run_primary(resort: dict) -> ResortSnapshot:
         return skiarlberg.scrape(resort["id"])
     if scraper_type == "zermatt":
         return zermatt.scrape(resort["id"])
+    if scraper_type == "montgenevre":
+        return montgenevre.scrape(resort["id"])
 
     snap = ResortSnapshot(resort_id=resort["id"], source="unknown")
     snap.error = f"Unknown scraper type: {scraper_type}"
@@ -61,6 +63,21 @@ NOT_TRUSTED = "No primary source; bergfex lift counts not used outside Austria"
 
 
 def run_scraper(resort: dict) -> ResortSnapshot:
+    snap = _run_lifts(resort)
+    if snap.snow_depth_mountain_cm is not None or snap.snow_depth_valley_cm is not None:
+        snap.snow_source = "bergfex.com"
+    # The resort's own snow report, where one is configured, wins over bergfex.
+    if resort.get("snow"):
+        rep = snow.fetch(resort["snow"])
+        snap.snow_error = rep.error
+        if rep.usable:
+            snap.snow_depth_mountain_cm = rep.mountain_cm
+            snap.snow_depth_valley_cm = rep.valley_cm
+            snap.snow_source = rep.source
+    return snap
+
+
+def _run_lifts(resort: dict) -> ResortSnapshot:
     scraper_type = resort.get("scraper", "bergfex")
 
     # Bergfex-only resorts: one source, one reading.

@@ -168,6 +168,11 @@ def collect_all(resort_filter: str | None = None, slot: str = "midday",
 
             results.append({"resort": resort["id"], "snap": snap, "id": snapshot_id})
             print(f"         {status}")
+            if snap.snow_depth_mountain_cm is not None or snap.snow_depth_valley_cm is not None:
+                print(f"         snow {snap.snow_depth_mountain_cm} / {snap.snow_depth_valley_cm} cm "
+                      f"(mountain / valley, {snap.snow_source})")
+            elif snap.snow_error:
+                print(f"         snow: none ({snap.snow_error})")
 
         except Exception as e:
             print(f"         EXCEPTION: {e}")

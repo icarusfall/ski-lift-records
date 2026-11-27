@@ -22,7 +22,9 @@ _STATUS_WORDS = {
            "unterbrochen", "delayed", "on_hold"},
     SEASONAL: {"out of period", "outofperiod", "seasonal", "closed for season",
                "hors periode", "hors saison", "prevision", "forecast", "planned",
-               "scheduled", "not open yet", "saison beendet", "ausser betrieb"},
+               "scheduled", "not open yet", "saison beendet", "ausser betrieb",
+               # Montgenevre's "should open": due later, not running now
+               "devrait ouvrir"},
 }
 
 _LOOKUP = {word: status for status, words in _STATUS_WORDS.items() for word in words}
@@ -110,6 +112,10 @@ class ResortSnapshot:
     wind_dir_dominant_deg: Optional[int] = None
     wind_700hpa_dir_deg: Optional[int] = None
     error: Optional[str] = None
+    # Where the snow depths came from, and why the resort's own snow report
+    # (scrapers/snow.py) was not used when one is configured.
+    snow_source: Optional[str] = None
+    snow_error: Optional[str] = None
     # True when the error is a decision, not a failure, so retrying is pointless.
     error_is_final: bool = False
     source_readings: list["SourceReading"] = field(default_factory=list)
