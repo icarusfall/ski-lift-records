@@ -34,6 +34,12 @@
   #map { flex: 1; min-height: 300px; }
   .mapboxgl-popup-content { font-family: inherit; font-size: 0.8rem;
                             padding: 0.6rem 0.75rem; border-radius: 6px; }
+  .food-pop .links { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+  .food-pop .links a { text-decoration: none; border: 1px solid #c3c2b7; border-radius: 999px;
+                       padding: 0.2rem 0.6rem; color: #1a4d8f; font-weight: 600; }
+  .food-pop .links a.call { background: #1a4d8f; border-color: #1a4d8f; color: #fff; }
+  .food-pop .meta { color: #52514e; margin-top: 0.15rem; }
+  .food-pop .blurb { margin-top: 0.35rem; color: #3c3a35; max-width: 260px; }
   .mapboxgl-popup-content h3 { font-size: 0.85rem; margin-bottom: 0.25rem; }
   .mapboxgl-popup-content table { border-collapse: collapse; margin-top: 0.2rem; }
   .mapboxgl-popup-content td { padding: 1px 6px 1px 0; }
@@ -116,6 +122,13 @@
     </select>
   </div>
   <div>
+    <label for="food">Restaurants</label>
+    <select id="food">
+      <option value="on">On-mountain</option>
+      <option value="off">Hidden</option>
+    </select>
+  </div>
+  <div>
     <label for="mode">Colour by</label>
     <select id="mode">
       <option value="record">What actually happened</option>
@@ -162,6 +175,9 @@
     <span><span class="sw" style="background:#eb6834"></span>freeride</span>
     <span><span class="sw" style="background:#898781"></span>ungraded</span>
   </div>
+  <div class="legend keep" id="legendFood" style="display:none;">
+    <span><span class="sw" style="background:#b4441b;border-radius:50%"></span><span id="foodNote">restaurants</span></span>
+  </div>
   {% if embed %}<a class="full-link" id="fullLink" href="/map" target="_top">Open the full map →</a>{% endif %}
 </div>
 <div id="predNote" class="warn" style="display:none;padding:0.6rem 1.2rem;
@@ -193,7 +209,7 @@
   // string, so a view can be linked to: /map?resort=zermatt&mode=predict&gust=90
   var EMBED = document.body.classList.contains("embed");
   var PARAMS = { resort: "resort", terrain: "terrain", look: "look", cables: "cables",
-                 pistes: "pistes", mode: "mode", sun: "sunmode", date: "sundate",
+                 pistes: "pistes", food: "food", mode: "mode", sun: "sunmode", date: "sundate",
                  gust: "wind" };
   var DEFAULTS = {};
   (function () {
@@ -235,7 +251,7 @@
     if (EMBED) q.set("embed", "1");
     history.replaceState(null, "", "?" + q.toString());
   }
-  ["resort", "terrain", "look", "cables", "pistes", "mode", "sunmode", "sundate", "wind"]
+  ["resort", "terrain", "look", "cables", "pistes", "food", "mode", "sunmode", "sundate", "wind"]
     .forEach(function (id) {
       document.getElementById(id).addEventListener("change", writeUrl);
     });
@@ -522,6 +538,102 @@
       .catch(function (e) { console.warn("pistes:", e && e.message); });
   }
 
+  // ---- on-mountain restaurants ------------------------------------------
+  // From the resort's own list (scraper/restaurants.py), so "on-mountain" is
+  // the resort's call, not a guess from altitude. Opened by a click rather
+  // than a hover: the popup carries links, and a hover popup vanishes on the
+  // way to them.
+  var FOOD = "#b4441b";
+  var foodLoadedFor = null;
+  var foodPopup = new mapboxgl.Popup({ closeButton: true, maxWidth: "300px", className: "food-pop" });
+  var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  function shortDate(iso) { return iso ? +iso.slice(8, 10) + " " + MONTHS[+iso.slice(5, 7) - 1] : ""; }
+  var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return ESC[c]; });
+  }
+  function telHref(n) {
+    var d = String(n || "").replace(/[^\d+]/g, "");
+    if (d.indexOf("00") === 0) d = "+" + d.slice(2);
+    if (d.indexOf("0") === 0) d = "+33" + d.slice(1);   // the trial resort is French
+    return "tel:" + d;
+  }
+  function foodHtml(p) {
+    var meta = [];
+    if (p.ele_m) meta.push(Number(p.ele_m).toLocaleString("en-GB") + " m");
+    if (p.opens && p.closes) meta.push("open " + shortDate(p.opens) + " – " + shortDate(p.closes));
+    var links = "";
+    var ext = '" target="_blank" rel="noopener">';
+    if (p.phone) links += '<a class="call" href="' + esc(telHref(p.phone)) + '">Call ' + esc(p.phone) + "</a>";
+    if (p.menu_url) links += '<a href="' + esc(p.menu_url) + ext + "Menu</a>";
+    if (p.website) links += '<a href="' + esc(p.website) + ext + "Website</a>";
+    if (p.page_url) links += '<a href="' + esc(p.page_url) + ext + "Resort page</a>";
+    return "<h3>" + esc(p.name) + "</h3>"
+      + (meta.length ? '<div class="meta">' + esc(meta.join(" · ")) + "</div>" : "")
+      + (p.address ? '<div class="meta">' + esc(p.address) + "</div>" : "")
+      + (p.description ? '<div class="blurb">' + esc(p.description) + "</div>" : "")
+      + (links ? '<div class="links">' + links + "</div>" : "");
+  }
+  function applyFood() {
+    var rid = document.getElementById("resort").value;
+    var on = document.getElementById("food").value === "on";
+    var ids = ["food-dot", "food-label"];
+    document.getElementById("legendFood").style.display = on ? "" : "none";
+    if (!on) {
+      foodPopup.remove();
+      ids.forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); });
+      return;
+    }
+    if (foodLoadedFor === rid && map.getLayer("food-dot")) {
+      ids.forEach(function (id) { map.setLayoutProperty(id, "visibility", "visible"); });
+      return;
+    }
+    foodPopup.remove();
+    fetch("/api/restaurants/" + rid + ".json")
+      .then(function (r) { return r.json(); })
+      .then(function (gj) {
+        foodLoadedFor = rid;
+        var n = gj.features.length;
+        document.getElementById("foodNote").textContent = n
+          ? n + " on-mountain restaurant" + (n === 1 ? "" : "s") + " from the resort's list · click one"
+          : "no restaurants listed for this resort yet";
+        if (map.getSource("food")) map.getSource("food").setData(gj);
+        else map.addSource("food", { type: "geojson", data: gj });
+        if (!map.getLayer("food-dot")) {
+          map.addLayer({
+            id: "food-dot", type: "circle", source: "food",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 4.5, 15, 8],
+              "circle-color": FOOD,
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2,
+              "circle-pitch-alignment": "viewport",
+            },
+          });
+          map.addLayer({
+            id: "food-label", type: "symbol", source: "food",
+            minzoom: 12.2,
+            layout: {
+              "text-field": ["get", "name"],
+              "text-size": 11,
+              "text-offset": [0, 1.1],
+              "text-anchor": "top",
+              "text-optional": true,
+            },
+            paint: { "text-color": FOOD, "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
+          });
+          map.on("mouseenter", "food-dot", function () { map.getCanvas().style.cursor = "pointer"; });
+          map.on("mouseleave", "food-dot", function () { map.getCanvas().style.cursor = ""; });
+          map.on("click", "food-dot", function (e) {
+            var f = e.features[0];
+            foodPopup.setLngLat(f.geometry.coordinates).setHTML(foodHtml(f.properties)).addTo(map);
+          });
+        }
+        ids.forEach(function (id) { map.setLayoutProperty(id, "visibility", "visible"); });
+      })
+      .catch(function (e) { console.warn("restaurants:", e && e.message); });
+  }
+
   function bandFor(gust) {
     for (var i = 0; i < MODEL.bins.length; i++)
       if (gust < MODEL.bins[i].upper) return MODEL.bins[i].name;
@@ -754,6 +866,7 @@
         applyColours();
         applyGlow();
         applyPistes();
+        applyFood();
         applyCableStyle();
         fitTo(gj);
       });
@@ -803,6 +916,7 @@
   });
   applySunMode();   // the link may have arrived with the sun already on
   document.getElementById("pistes").addEventListener("change", applyPistes);
+  document.getElementById("food").addEventListener("change", applyFood);
   document.getElementById("sunmode").addEventListener("change", applySunMode);
   document.getElementById("sundate").addEventListener("change", function () {
     // Re-answer where the popup already is, rather than making them click again.
@@ -810,7 +924,12 @@
   });
   // Bound once on the map, not on a layer: the whole point is being able to
   // click a restaurant symbol or a bare patch of hillside, not just a lift.
-  map.on("click", function (e) { if (sunModeOn()) askSun(e.lngLat); });
+  map.on("click", function (e) {
+    // A click on a restaurant opens it, not the sun popup.
+    if (map.getLayer("food-dot") &&
+        map.queryRenderedFeatures(e.point, { layers: ["food-dot"] }).length) return;
+    if (sunModeOn()) askSun(e.lngLat);
+  });
   document.getElementById("mode").addEventListener("change", applyColours);
   var windEl = document.getElementById("wind");
   function setWind(v) {

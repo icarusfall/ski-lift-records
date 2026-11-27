@@ -747,6 +747,36 @@ def api_pistes(resort_id: str):
     return resp
 
 
+@app.route("/api/restaurants/<resort_id>.json")
+def api_restaurants(resort_id: str):
+    """On-mountain restaurants as GeoJSON points (scraper/restaurants.py).
+
+    Only resorts with a source in config/restaurants.json have any; the rest
+    get an empty collection, which the map reports as "none listed yet".
+    """
+    import psycopg2
+    try:
+        with cursor() as cur:
+            cur.execute("""
+                SELECT source, source_id, name, lat, lon, ele_m, phone, website, menu_url,
+                       page_url, address, opens, closes, description
+                FROM mountain_restaurants WHERE resort_id = %s ORDER BY ele_m DESC NULLS LAST
+            """, (resort_id,))
+            rows = cur.fetchall()
+    except psycopg2.errors.UndefinedTable:
+        rows = []
+    features = [{
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
+        "properties": {k: _plain(r[k]) for k in (
+            "source", "source_id", "name", "ele_m", "phone", "website", "menu_url",
+            "page_url", "address", "opens", "closes", "description")},
+    } for r in rows]
+    resp = jsonify({"type": "FeatureCollection", "features": features})
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
 @app.route("/api/sun/<resort_id>.json")
 def api_sun(resort_id: str):
     """When each lift station gains and loses the sun on a given date.
