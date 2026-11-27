@@ -64,6 +64,12 @@ def _cm(text: str | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def _alt(text: str | None) -> int | None:
+    """An altitude written "1,976 m", "1.976 m", "1'800m" or "2100 M"."""
+    m = re.search(r"(\d[\d,.'’ ]*\d|\d)\s*m\b", text or "", re.I)
+    return int(re.sub(r"\D", "", m.group(1))) if m else None
+
+
 def _pick(points: list[tuple[int, int | None]], rep: SnowReport) -> SnowReport:
     """Highest point to mountain, lowest to valley. points = [(altitude, cm)]."""
     points = sorted(points)
@@ -72,6 +78,27 @@ def _pick(points: list[tuple[int, int | None]], rep: SnowReport) -> SnowReport:
         if len(points) > 1:
             rep.mountain_alt_m, rep.mountain_cm = points[-1]
     return rep
+
+
+def _named(points: dict[str, tuple[int | None, int | None]], cfg: dict,
+           rep: SnowReport) -> SnowReport:
+    """Choose points by name when the config names them, else by altitude.
+
+    points = {name: (altitude or None, cm)}. Naming is for resorts whose
+    lowest published point is not on the ski area (a valley town) or whose
+    points carry no altitude.
+    """
+    if cfg.get("mountain") or cfg.get("valley"):
+        for side in ("mountain", "valley"):
+            name = cfg.get(side)
+            if name and name in points:
+                alt, cm = points[name]
+                setattr(rep, f"{side}_alt_m", alt)
+                setattr(rep, f"{side}_cm", cm)
+        if rep.mountain_cm is None and rep.valley_cm is None:
+            rep.error = f"named points not found; page has {sorted(points)}"
+        return rep
+    return _pick([(a, c) for a, c in points.values() if a is not None and c is not None], rep)
 
 
 # ---------------------------------------------------------------- parsers
@@ -238,7 +265,307 @@ def digisnow(url: str) -> SnowReport:
     return rep
 
 
+def _soup(url: str, **kw) -> BeautifulSoup:
+    return BeautifulSoup(_get(url, **kw).text, "lxml")
+
+
+def _dmy(text: str) -> date | None:
+    """First dd/mm/yy or dd/mm/yyyy in the text."""
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})\b", text or "")
+    if not m:
+        return None
+    y = int(m.group(3))
+    try:
+        return date(y + 2000 if y < 100 else y, int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+
+
+def tignes(cfg: dict) -> SnowReport:
+    """tignes.net: the snow block is loaded by POST admin-ajax.php
+    action=get_data_neige, lieu=all. Each .neige__station "Tignes Lac - 2100 m"
+    is followed by a .station__content whose "Hauteur totale de neige" holds
+    the depth. No update stamp, only the last snowfall date.
+    """
+    rep = SnowReport(source="tignes.net")
+    try:
+        r = requests.post("https://www.tignes.net/wp-admin/admin-ajax.php",
+                          data={"action": "get_data_neige", "lieu": "all"},
+                          headers={**HEADERS, "Referer": "https://www.tignes.net/meteo-tignes"},
+                          timeout=TIMEOUT)
+        r.raise_for_status()
+        soup = BeautifulSoup(r.json().get("data") or "", "lxml")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    points = {}
+    for st in soup.select(".neige__station"):
+        name = st.get_text(" ", strip=True)
+        content = st.find_next(class_="station__content")
+        if not content:
+            continue
+        for block in content.find_all("div", recursive=False):
+            h = block.find("h3")
+            if h and "totale" in h.get_text().lower():
+                points[name.split(" - ")[0].strip()] = (_alt(name), _cm(block.find("span").get_text()))
+    if not points:
+        rep.error = "no snow stations in the response"
+    return _named(points, cfg, rep)
+
+
+def lesarcs(cfg: dict) -> SnowReport:
+    """lesarcs.com/en/weather-report: every zone's tiles are in the page,
+    one data-live-weather-zone block each (arc_1600_1800, aiguille_rouge,
+    bourg_st_maurice); "Total depth" is a live_tile-grid_column. The page
+    header says "Updated on 27/11/26".
+    """
+    rep = SnowReport(source="lesarcs.com")
+    try:
+        soup = _soup("https://www.lesarcs.com/en/weather-report")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    points = {}
+    for zone in soup.select("[data-live-weather-zone]"):
+        for col in zone.select(".live_tile-grid_column"):
+            label = col.select_one(".live_tile-grid_column-label")
+            if label and label.get_text(strip=True).lower() == "total depth":
+                val = col.select_one(".live_tile-grid_column-value")
+                points[zone["data-live-weather-zone"]] = (None, _cm(val.get_text() if val else None))
+    m = re.search(r"Updated on\s*(\S+)", soup.get_text(" ", strip=True))
+    rep.updated = _dmy(m.group(1)) if m else None
+    return _named(points, cfg, rep)
+
+
+def infoneige(url: str) -> SnowReport:
+    """WordPress "info-neige" block (valthorens.com/en/infos-neige/):
+    th.infoneige-table--snowbottom's cell reads "Bottom: 80 cm / Top: 150 cm";
+    the block heading says "Last update: 27/11/2026, at ...". No altitudes.
+    """
+    rep = SnowReport(source=url.split("/")[2])
+    try:
+        soup = _soup(url)
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    th = soup.select_one("th.infoneige-table--snowbottom")
+    cell = th.find_next("td").get_text(" ", strip=True) if th else ""
+    lo = re.search(r"Bottom\s*:\s*(\d+)", cell, re.I)
+    hi = re.search(r"Top\s*:\s*(\d+)", cell, re.I)
+    rep.valley_cm = int(lo.group(1)) if lo else None
+    rep.mountain_cm = int(hi.group(1)) if hi else None
+    head = soup.select_one(".wp-block-info-neige-station__heading__date")
+    rep.updated = _dmy(head.get_text()) if head else None
+    if not th:
+        rep.error = "no info-neige snow table on the page"
+    return rep
+
+
+def lumiplan_api(url: str) -> SnowReport:
+    """A resort site's own proxy of Lumiplan's snow API (courchevel.com
+    /api/lumiplan/get-snow): content.resorts[].snowZones[] each with
+    altitude.value and snowTotalDepth.value. No per-zone update time.
+    """
+    rep = SnowReport(source=url.split("/")[2])
+    try:
+        d = _get(url).json()
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    points = []
+    for resort in (d.get("content") or {}).get("resorts", []):
+        for z in resort.get("snowZones", []):
+            alt = (z.get("altitude") or {}).get("value")
+            cm = (z.get("snowTotalDepth") or {}).get("value")
+            if alt is not None and cm is not None:
+                points.append((int(alt), int(cm)))
+    if not points:
+        rep.error = "no snow zones in the response"
+    return _pick(points, rep)
+
+
+def skiplan(cfg: dict) -> SnowReport:
+    """Skiplan weather export (Alpe d'Huez: s3.alpilink.cloud .../meteo_200.json).
+    SKIPLAN.STATION[0].METEO.PARAMETRES[0].ZONE[] is today: Nom, altitude,
+    CUMUL (total depth; NEIGE is new snow). DATEINFO "27/11/2026 11:22".
+    """
+    rep = SnowReport(source=cfg["url"].split("/")[2])
+    try:
+        d = _get(cfg["url"]).json()["SKIPLAN"]
+        st = d["STATION"][0]
+        zones = st["METEO"]["PARAMETRES"][0]["ZONE"]
+    except Exception as e:
+        rep.error = f"{type(e).__name__}: {e}"
+        return rep
+    points = {z["Nom"]: (_cm(z.get("altitude")), _cm(z.get("CUMUL"))) for z in zones}
+    rep.updated = _dmy(d.get("DATEINFO", ""))
+    return _named(points, cfg, rep)
+
+
+def cervinia(cfg: dict) -> SnowReport:
+    """cervinia.it/en/meteo: a Location / Snow / Last snowfall table
+    (Plateau Rosa, Cime Bianche Laghi, Plan Maison, Breuil) with no
+    altitudes, under "Updated on 27/11/2026 - 11:00".
+    """
+    rep = SnowReport(source="cervinia.it")
+    try:
+        soup = _soup("https://www.cervinia.it/en/meteo")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    points = {}
+    for tr in soup.select("table tbody tr"):
+        tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+        if len(tds) >= 2 and re.fullmatch(r"\d{1,4}\s*cm", tds[1]):
+            points[tds[0]] = (None, _cm(tds[1]))
+    # The page has several "Updated on" stamps (one from 2021); the snow
+    # report's own follows its heading.
+    m = re.search(r"Snow report\s+Updated on\s*(\S+)", soup.get_text(" ", strip=True))
+    rep.updated = _dmy(m.group(1)) if m else None
+    return _named(points, cfg, rep)
+
+
+def ischgl() -> SnowReport:
+    """ischgl.com/en/winter/snow-report: .snow-report__item with a value
+    ("55 cm") and title ("Mountain (2320 m)", "Valley (1400 m)"). Ischgl and
+    Samnaun each give a mountain and a valley point.
+    """
+    rep = SnowReport(source="ischgl.com")
+    try:
+        soup = _soup("https://www.ischgl.com/en/winter/snow-report")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    points = []
+    for it in soup.select(".snow-report__item"):
+        v, t = it.select_one(".snow-report__item__value"), it.select_one(".snow-report__item__title")
+        alt, cm = _alt(t.get_text() if t else None), _cm(v.get_text() if v else None)
+        if alt is not None and cm is not None:
+            points.append((alt, cm))
+    rep.updated = date.today()
+    if not points:
+        rep.error = "no snow report items on the page"
+    return _pick(points, rep)
+
+
+def stubai() -> SnowReport:
+    """stubaier-gletscher.com snow report: .snow-height-valley and
+    .snow-height-mountain tiles, titled "Valley 1700 m" / "Mountain 3000 m"."""
+    rep = SnowReport(source="stubaier-gletscher.com")
+    try:
+        soup = _soup("https://www.stubaier-gletscher.com/en/stubai-live/snow-report/")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    for side, cls in (("valley", ".snow-height-valley"), ("mountain", ".snow-height-mountain")):
+        tile = soup.select_one(cls)
+        if tile:
+            t = tile.select_one(".bg-light-box__item-title")
+            v = tile.select_one(".bg-light-box__item-value")
+            setattr(rep, f"{side}_alt_m", _alt(t.get_text() if t else None))
+            setattr(rep, f"{side}_cm", _cm(v.get_text() if v else None))
+    rep.updated = date.today()
+    if rep.mountain_cm is None and rep.valley_cm is None:
+        rep.error = "no snow height tiles on the page"
+    return rep
+
+
+def kitzsteinhorn() -> SnowReport:
+    """kitzsteinhorn.at weather page: details.weather-table--snow lists
+    .weather-table__location ("Langwied<br><small>1,976 m</small>") each
+    followed by a .weather-table__temperature holding "35 cm". The table
+    head gives the day ("Nov" / "27").
+    """
+    rep = SnowReport(source="kitzsteinhorn.at")
+    try:
+        soup = _soup("https://www.kitzsteinhorn.at/en/winter/information/weather-webcams")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    table = soup.select_one(".weather-table--snow")
+    if not table:
+        rep.error = "no snow table on the page"
+        return rep
+    points = []
+    for loc in table.select(".weather-table__location"):
+        val = loc.find_next(class_="weather-table__temperature")
+        alt, cm = _alt(loc.get_text(" ", strip=True)), _cm(val.get_text() if val else None)
+        if alt is not None and cm is not None:
+            points.append((alt, cm))
+    mon = table.select_one(".weather-table__month")
+    day = table.select_one(".weather-table__day")
+    if mon and day:
+        mi = {m[:3]: i for m, i in _MONTHS.items()}.get(mon.get_text(strip=True).lower()[:3])
+        if mi:
+            y = date.today().year - (1 if mi > date.today().month + 1 else 0)
+            try:
+                rep.updated = date(y, mi, int(day.get_text(strip=True)))
+            except ValueError:
+                pass
+    return _pick(points, rep)
+
+
+def oetztal(cfg: dict) -> SnowReport:
+    """Ötztal sites (soelden.com, gurgl.com): the live-info widget feed
+    /en/nui/live-info/widget-data?documentId=N returns tiles; the one with
+    icon "snow" reads "0-87 cm" = valley-mountain. No altitudes or date.
+    """
+    host = cfg["host"]
+    rep = SnowReport(source=host)
+    try:
+        tiles = _get(f"https://{host}/en/nui/live-info/widget-data?documentId={cfg['document_id']}",
+                     headers={"Accept": "application/json"}).json()
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    for t in tiles or []:
+        if t.get("icon") == "snow":
+            m = re.match(r"\s*(\d+)\s*-\s*(\d+)\s*cm", t.get("label", ""))
+            if m:
+                rep.valley_cm, rep.mountain_cm = int(m.group(1)), int(m.group(2))
+    rep.updated = date.today()
+    if rep.mountain_cm is None:
+        rep.error = "no snow tile in the widget feed"
+    return rep
+
+
+def grandvalira() -> SnowReport:
+    """grandvalira.com live widget: "Snow levels Min. 10 cm Max. 15 cm"
+    (min to valley, max to mountain; no altitudes)."""
+    rep = SnowReport(source="grandvalira.com")
+    try:
+        soup = _soup("https://www.grandvalira.com/en/resort/weather")
+    except Exception as e:
+        rep.error = str(e)
+        return rep
+    link = soup.select_one(".live-widget__link--snow")
+    box = link.find_next(class_="live-widget__data") if link else None
+    if box:
+        for w in box.select(".live-widget__data-wrapper"):
+            label = (w.select_one(".label").get_text(strip=True) if w.select_one(".label") else "").lower()
+            cm = _cm(w.select_one(".value").get_text() if w.select_one(".value") else None)
+            if label.startswith("min"):
+                rep.valley_cm = cm
+            elif label.startswith("max"):
+                rep.mountain_cm = cm
+    rep.updated = date.today()
+    if rep.mountain_cm is None and rep.valley_cm is None:
+        rep.error = "no snow levels in the live widget"
+    return rep
+
+
 PARSERS = {
+    "tignes": tignes,
+    "lesarcs": lesarcs,
+    "infoneige": lambda cfg: infoneige(cfg["url"]),
+    "lumiplan_api": lambda cfg: lumiplan_api(cfg["url"]),
+    "skiplan": skiplan,
+    "cervinia": cervinia,
+    "ischgl": lambda cfg: ischgl(),
+    "stubai": lambda cfg: stubai(),
+    "kitzsteinhorn": lambda cfg: kitzsteinhorn(),
+    "oetztal": oetztal,
+    "grandvalira": lambda cfg: grandvalira(),
     "digisnow": lambda cfg: digisnow(cfg["url"]),
     "snowflake": lambda cfg: snowflake(cfg["url"]),
     "lesmenuires": lambda cfg: lesmenuires(cfg["low_alt"]),
