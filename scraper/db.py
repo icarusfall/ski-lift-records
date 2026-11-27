@@ -124,6 +124,7 @@ CREATE INDEX IF NOT EXISTS idx_piste_readings_snapshot ON piste_readings (snapsh
 
 ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS snow_depth_mountain_cm INTEGER;
 ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS snow_depth_valley_cm INTEGER;
+ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS snow_source VARCHAR(100);
 ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS snow_condition VARCHAR(100);
 ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS last_snowfall_date DATE;
 ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS piste_conditions VARCHAR(50);

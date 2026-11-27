@@ -48,7 +48,11 @@
     "longitude": 6.5333,
     "scraper": "lesmenuires",
     "primary_url": "https://lesmenuires.com/en/live",
-    "bergfex_slug": "les-menuires"
+    "bergfex_slug": "les-menuires",
+    "snow": {
+      "parser": "lesmenuires",
+      "low_alt": "1850"
+    }
   },
   {
     "id": "meribel",
@@ -85,7 +89,11 @@
     "longitude": 6.5047,
     "scraper": "lesmenuires",
     "primary_url": "https://lesmenuires.com/en/live",
-    "bergfex_slug": "saint-martin-de-belleville"
+    "bergfex_slug": "saint-martin-de-belleville",
+    "snow": {
+      "parser": "lesmenuires",
+      "low_alt": "1450"
+    }
   },
   {
     "id": "tignes",
@@ -112,7 +120,11 @@
     "primary_url": "https://www.seevaldisere.com/lifts/status",
     "bergfex_slug": "val-disere",
     "bergfex_fallback": false,
-    "notes": "bergfex's lift count froze too (20/38 through Nov 2026), so it is recorded but never used as the headline"
+    "notes": "bergfex's lift count froze too (20/38 through Nov 2026), so it is recorded but never used as the headline",
+    "snow": {
+      "parser": "snowflake",
+      "url": "https://www.valdisere.com/en/live/snow-in-val-disere/"
+    }
   },
   {
     "id": "les-arcs",
@@ -136,7 +148,10 @@
     "longitude": 6.6772,
     "scraper": "laplagne",
     "primary_url": "https://en.la-plagne.com/discover/ski-area/piste-map",
-    "bergfex_slug": "la-plagne"
+    "bergfex_slug": "la-plagne",
+    "snow": {
+      "parser": "laplagne"
+    }
   },
   {
     "id": "alpe-dhuez",
@@ -200,7 +215,10 @@
     "scraper": "saas-fee",
     "primary_url": "https://www.saas-fee.ch/en/open-lifts/saas-fee",
     "bergfex_slug": "saas-fee",
-    "notes": "High glacier, year-round skiing possible"
+    "notes": "High glacier, year-round skiing possible",
+    "snow": {
+      "parser": "saasfee"
+    }
   },
   {
     "id": "andermatt",
@@ -237,7 +255,11 @@
     "scraper": "skiarlberg",
     "primary_url": "https://www.skiarlberg.at/en/st-anton/live-info/cable-cars-lifts",
     "bergfex_slug": "stanton-stchristoph",
-    "notes": "Includes St Christoph and Stuben; skiarlberg.at regionId=164"
+    "notes": "Includes St Christoph and Stuben; skiarlberg.at regionId=164",
+    "snow": {
+      "parser": "skiarlberg",
+      "slug": "st-anton"
+    }
   },
   {
     "id": "lech-zuers",
@@ -250,7 +272,11 @@
     "scraper": "skiarlberg",
     "primary_url": "https://www.skiarlberg.at/en/lech-zuers/live-info/cable-cars-lifts",
     "bergfex_slug": "lech-zuers-arlberg",
-    "notes": "Now lift-linked to St Anton; different wind exposure profile; skiarlberg.at regionId=4"
+    "notes": "Now lift-linked to St Anton; different wind exposure profile; skiarlberg.at regionId=4",
+    "snow": {
+      "parser": "skiarlberg",
+      "slug": "lech-zuers"
+    }
   },
   {
     "id": "ischgl",
@@ -432,11 +458,14 @@
     "top_altitude_m": 2680,
     "latitude": 44.9319,
     "longitude": 6.7239,
-    "scraper": "bergfex",
-    "primary_url": "https://www.montgenevre.com/en/",
+    "scraper": "montgenevre",
+    "primary_url": "https://montgenevre.com/hiver/en-direct/infos-neige",
     "bergfex_slug": "montgenevre",
-    "notes": "Voie Lactee; southernmost French pole, Mediterranean-influenced - the El Nino/NAO contrast case | primary-source lead: remontees page found; needs a proper live-status URL in season",
-    "primary_lead": "https://montgenevre.com/prestataire/remontees-mecaniques-875960/"
+    "notes": "Voie Lactee; southernmost French pole, Mediterranean-influenced - the El Nino/NAO contrast case",
+    "snow": {
+      "parser": "digisnow",
+      "url": "https://montgenevre.com/hiver/en-direct/infos-neige"
+    }
   },
   {
     "id": "grandvalira",
