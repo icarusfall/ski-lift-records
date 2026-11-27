@@ -1,6 +1,6 @@
 """Scraper registry — maps scraper type name to scrape function."""
 from .base import ResortSnapshot, SourceReading
-from . import cervinia, saas_fee, lumiplan, kgpistes, laplagne, lesmenuires, les3vallees, skiarlberg, zermatt, montgenevre, bergfex, snow
+from . import cervinia, saas_fee, lumiplan, kgpistes, laplagne, lesmenuires, les3vallees, skiarlberg, zermatt, montgenevre, oetztal, stubai, skiplan, bergfex, snow
 
 
 def _reading(snap: ResortSnapshot) -> SourceReading:
@@ -39,6 +39,12 @@ def _run_primary(resort: dict) -> ResortSnapshot:
         return zermatt.scrape(resort["id"])
     if scraper_type == "montgenevre":
         return montgenevre.scrape(resort["id"])
+    if scraper_type == "oetztal":
+        return oetztal.scrape(resort["id"], resort["primary_url"])
+    if scraper_type == "stubai":
+        return stubai.scrape(resort["id"])
+    if scraper_type == "skiplan":
+        return skiplan.scrape(resort["id"], resort["primary_url"], resort.get("exclude_sectors"))
 
     snap = ResortSnapshot(resort_id=resort["id"], source="unknown")
     snap.error = f"Unknown scraper type: {scraper_type}"

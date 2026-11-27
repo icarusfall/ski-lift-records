@@ -16,7 +16,9 @@ _STATUS_WORDS = {
     OPEN: {"open", "opened", "o", "ouvert", "ouverte", "offen", "geoffnet", "aperto",
            "abierto", "obert", "1", "true", "yes"},
     CLOSED: {"closed", "close", "f", "ferme", "fermee", "geschlossen", "chiuso",
-             "cerrado", "tancat", "0", "false", "no"},
+             "cerrado", "tancat", "0", "false", "no",
+             # Stubai's "in preparation": being readied, not running now
+             "in preparation", "in vorbereitung"},
     HOLD: {"hold", "on hold", "wind hold", "wind", "standby", "stand by", "paused",
            "interrupted", "temporarily closed", "attente", "en attente", "sospeso",
            "unterbrochen", "delayed", "on_hold"},
