@@ -16,6 +16,11 @@ render time; the board's own date is a <p>Updated 19 April 2026</p> just
 inside div.lift-and-trail-statuses. A board older than STALE_AFTER_DAYS is
 reported as an error so bergfex takes over and nothing frozen is stored.
 
+A board with no readable date is treated as stale too. From 12 Nov 2026 the
+date sat in its own <time> element, so the text read "Updated19 April 2026",
+the old "Updated\\s+" pattern found nothing, and a missing date was taken as
+fresh: April's board was stored as live for Tignes and Val d'Isère until 27 Nov.
+
 Known working URLs:
   Val d'Isere  https://www.seevaldisere.com/lifts/status
   Tignes       https://www.seetignes.com/lifts/status
@@ -50,7 +55,7 @@ def _board_date(soup) -> date | None:
     if not panel:
         return None
     for p in panel.find_all("p", limit=5):
-        m = re.match(r"Updated\s+(\d{1,2}\s+\w+\s+\d{4})", p.get_text(strip=True))
+        m = re.match(r"Updated\s*(\d{1,2}\s+\w+\s+\d{4})", p.get_text(" ", strip=True))
         if m:
             try:
                 return datetime.strptime(m.group(1), "%d %B %Y").date()
@@ -80,7 +85,10 @@ def scrape(resort_id: str, url: str) -> ResortSnapshot:
 
     board_date = _board_date(soup)
     today = datetime.now(timezone.utc).date()
-    if board_date and (today - board_date).days > STALE_AFTER_DAYS:
+    if board_date is None:
+        snapshot.error = "No date on the lift board - treated as stale"
+        return snapshot
+    if (today - board_date).days > STALE_AFTER_DAYS:
         snapshot.error = f"Stale lift board (updated {board_date.isoformat()})"
         return snapshot
 
