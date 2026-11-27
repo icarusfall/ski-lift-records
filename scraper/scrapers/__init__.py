@@ -1,6 +1,6 @@
 """Scraper registry — maps scraper type name to scrape function."""
 from .base import ResortSnapshot, SourceReading
-from . import cervinia, saas_fee, lumiplan, kgpistes, laplagne, lesmenuires, les3vallees, skiarlberg, zermatt, montgenevre, oetztal, stubai, skiplan, bergfex, snow
+from . import cervinia, saas_fee, lumiplan, kgpistes, laplagne, lesmenuires, les3vallees, skiarlberg, zermatt, montgenevre, oetztal, stubai, skiplan, tignesnet, bergfex, snow
 
 
 def _reading(snap: ResortSnapshot) -> SourceReading:
@@ -43,6 +43,8 @@ def _run_primary(resort: dict) -> ResortSnapshot:
         return oetztal.scrape(resort["id"], resort["primary_url"])
     if scraper_type == "stubai":
         return stubai.scrape(resort["id"])
+    if scraper_type == "tignesnet":
+        return tignesnet.scrape(resort["id"], str(resort.get("station", "653")))
     if scraper_type == "skiplan":
         return skiplan.scrape(resort["id"], resort["primary_url"], resort.get("exclude_sectors"))
 

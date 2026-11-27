@@ -116,8 +116,9 @@
     "top_altitude_m": 3456,
     "latitude": 45.4686,
     "longitude": 6.9069,
-    "scraper": "lumiplan",
-    "primary_url": "https://www.seetignes.com/lifts/status",
+    "scraper": "tignesnet",
+    "primary_url": "https://www.tignes.net/ski/domaine-skiable/ouvertures-temps-reel",
+    "station": "653",
     "bergfex_slug": "tignes",
     "notes": "Grande Motte funicular is wind-immune",
     "snow": {
