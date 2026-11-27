@@ -10,7 +10,12 @@
     "scraper": "cervinia",
     "primary_url": "https://www.cervinia.it/en/impianti",
     "bergfex_slug": "breuil-cervinia",
-    "notes": "Italian side of Matterhorn; linked to Zermatt"
+    "notes": "Italian side of Matterhorn; linked to Zermatt",
+    "snow": {
+      "parser": "cervinia",
+      "mountain": "Plateau Rosa",
+      "valley": "Breuil"
+    }
   },
   {
     "id": "zermatt",
@@ -36,7 +41,11 @@
     "scraper": "les3vallees",
     "primary_url": "https://www.les3vallees.com/en/live/lifts-and-trails-opening",
     "bergfex_slug": "val-thorens",
-    "notes": "Highest resort in the Alps; lumiplan/seevalthorens.com includes Les Menuires lifts and inter-resort route noise"
+    "notes": "Highest resort in the Alps; lumiplan/seevalthorens.com includes Les Menuires lifts and inter-resort route noise",
+    "snow": {
+      "parser": "infoneige",
+      "url": "https://www.valthorens.com/en/infos-neige/"
+    }
   },
   {
     "id": "les-menuires",
@@ -77,7 +86,11 @@
     "longitude": 6.6347,
     "scraper": "les3vallees",
     "primary_url": "https://www.les3vallees.com/en/live/lifts-and-trails-opening",
-    "bergfex_slug": "courchevel"
+    "bergfex_slug": "courchevel",
+    "snow": {
+      "parser": "lumiplan_api",
+      "url": "https://courchevel.com/api/lumiplan/get-snow"
+    }
   },
   {
     "id": "saint-martin",
@@ -106,7 +119,10 @@
     "scraper": "lumiplan",
     "primary_url": "https://www.seetignes.com/lifts/status",
     "bergfex_slug": "tignes",
-    "notes": "Grande Motte funicular is wind-immune"
+    "notes": "Grande Motte funicular is wind-immune",
+    "snow": {
+      "parser": "tignes"
+    }
   },
   {
     "id": "val-disere",
@@ -136,7 +152,13 @@
     "longitude": 6.8269,
     "scraper": "kgpistes",
     "primary_url": "https://en.lesarcs.com/lifts-slopes-status",
-    "bergfex_slug": "les-arcs-bourg-saint-maurice"
+    "bergfex_slug": "les-arcs-bourg-saint-maurice",
+    "snow": {
+      "parser": "lesarcs",
+      "mountain": "aiguille_rouge",
+      "valley": "arc_1600_1800",
+      "note": "Bourg-Saint-Maurice (810 m) is the valley town, not the ski area, so the valley point is Arc 1600/1800"
+    }
   },
   {
     "id": "la-plagne",
@@ -163,7 +185,14 @@
     "longitude": 6.0686,
     "scraper": "bergfex",
     "primary_url": null,
-    "bergfex_slug": "alpe-dhuez-grand-domaine"
+    "bergfex_slug": "alpe-dhuez-grand-domaine",
+    "snow": {
+      "parser": "skiplan",
+      "url": "https://s3.alpilink.cloud/surf-public/internet/import/meteos/200/meteo_200.json",
+      "mountain": "Pic Blanc",
+      "valley": "Alpe d'Huez",
+      "note": "Zones also include the satellite villages (Vaujany 1250 m, Oz, Auris, Villard); the valley point is the resort itself"
+    }
   },
   {
     "id": "les-deux-alpes",
@@ -289,7 +318,10 @@
     "scraper": "bergfex",
     "primary_url": null,
     "bergfex_slug": "silvretta-arena-ischgl-samnaun",
-    "notes": "Cross-border AT/CH; consistently rated most reliable"
+    "notes": "Cross-border AT/CH; consistently rated most reliable",
+    "snow": {
+      "parser": "ischgl"
+    }
   },
   {
     "id": "soelden",
@@ -302,7 +334,12 @@
     "scraper": "bergfex",
     "primary_url": null,
     "bergfex_slug": "soelden",
-    "notes": "Two glaciers above 3000m"
+    "notes": "Two glaciers above 3000m",
+    "snow": {
+      "parser": "oetztal",
+      "host": "www.soelden.com",
+      "document_id": 4137
+    }
   },
   {
     "id": "hintertux",
@@ -328,7 +365,10 @@
     "scraper": "bergfex",
     "primary_url": null,
     "bergfex_slug": "stubaier-gletscher",
-    "notes": "Year-round glacier"
+    "notes": "Year-round glacier",
+    "snow": {
+      "parser": "stubai"
+    }
   },
   {
     "id": "warth-schroecken",
@@ -353,7 +393,10 @@
     "scraper": "bergfex",
     "primary_url": null,
     "bergfex_slug": "kitzsteinhorn-kaprun",
-    "notes": "Year-round glacier"
+    "notes": "Year-round glacier",
+    "snow": {
+      "parser": "kitzsteinhorn"
+    }
   },
   {
     "id": "monterosa",
@@ -448,7 +491,12 @@
     "scraper": "bergfex",
     "primary_url": "https://www.obergurgl.com/en/",
     "bergfex_slug": "obergurgl-hochgurgl",
-    "notes": "Austria's most snow-sure non-glacier resort; northern control"
+    "notes": "Austria's most snow-sure non-glacier resort; northern control",
+    "snow": {
+      "parser": "oetztal",
+      "host": "www.gurgl.com",
+      "document_id": 449
+    }
   },
   {
     "id": "montgenevre",
@@ -478,7 +526,10 @@
     "scraper": "bergfex",
     "primary_url": "https://www.grandvalira.com/en",
     "bergfex_slug": "grandvalira",
-    "notes": "Andorra; largest Pyrenean area. Southern storm track responds differently to the Alps - the ENSO/NAO contrast case"
+    "notes": "Andorra; largest Pyrenean area. Southern storm track responds differently to the Alps - the ENSO/NAO contrast case",
+    "snow": {
+      "parser": "grandvalira"
+    }
   },
   {
     "id": "baqueira-beret",
