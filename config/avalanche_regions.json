@@ -86,6 +86,12 @@
         "FR-03"
       ]
     },
+    "avoriaz": {
+      "file": "FR",
+      "regions": [
+        "FR-01"
+      ]
+    },
     "verbier": {
       "file": "CH",
       "regions": [
