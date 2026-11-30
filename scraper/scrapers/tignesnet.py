@@ -65,6 +65,26 @@ def _stamp(text: str) -> date | None:
         return None
 
 
+# Val d'Isère's board (station 664) adds two sectors that are not lifts,
+# "PIETONS" (walking routes) and "PISTE DE FOND" (cross-country loops), whose
+# only block the "first block is the lifts" rule would otherwise read as lifts.
+# They are told apart by icon. An unrecognised icon is kept: never drop a lift.
+NOT_LIFTS = {"icon-pieton-hiver", "icon-ski1"}
+
+
+def _name(text: str) -> str:
+    """'TSD DU BOLLIN - Télésiège débrayable' -> 'TSD DU BOLLIN'.
+
+    Only a mixed-case ending is a type description. The Val-Tignes link is
+    'VAL D'ISERE - TIGNES', all capitals, and that whole string is its name
+    (as seevaldisere listed it), so it is kept intact.
+    """
+    head, sep, tail = text.rpartition(" - ")
+    if sep and tail != tail.upper():
+        return head.strip()
+    return text.strip()
+
+
 def scrape(resort_id: str = "tignes", station: str = "653") -> ResortSnapshot:
     snapshot = ResortSnapshot(resort_id=resort_id, source="tignes.net")
     try:
@@ -89,7 +109,10 @@ def scrape(resort_id: str = "tignes", station: str = "653") -> ResortSnapshot:
             name_el = d.select_one(".datas__detail-name")
             if name_el is None:
                 continue
-            name = name_el.get_text(strip=True).split(" - ")[0].strip()
+            icon = d.find("i")
+            if icon is not None and NOT_LIFTS & set(icon.get("class") or []):
+                continue
+            name = _name(name_el.get_text(strip=True))
             if not name:
                 continue
             st = d.select_one(".datas__detail-status")
