@@ -133,11 +133,12 @@
     "top_altitude_m": 3300,
     "latitude": 45.4497,
     "longitude": 6.98,
-    "scraper": "lumiplan",
-    "primary_url": "https://www.seevaldisere.com/lifts/status",
+    "scraper": "tignesnet",
+    "station": "664",
+    "primary_url": "https://www.tignes.net/ski/domaine-skiable/ouvertures-temps-reel",
     "bergfex_slug": "val-disere",
     "bergfex_fallback": false,
-    "notes": "bergfex's lift count froze too (20/38 through Nov 2026), so it is recorded but never used as the headline",
+    "notes": "Lifts from tignes.net's Lumiplan proxy, station 664, since 30 Nov 2026: seevaldisere.com still served April 2026's board two days after the 28 Nov opening. bergfex's lift count froze too (20/38 through Nov 2026), so it is recorded but never used as the headline",
     "snow": {
       "parser": "snowflake",
       "url": "https://www.valdisere.com/en/live/snow-in-val-disere/"
