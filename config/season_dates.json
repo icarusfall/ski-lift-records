@@ -32,6 +32,7 @@
     "alpe-dhuez":      {"open": "2026-12-05", "close": "2027-04-25", "sources": ["alpy-fr", "guide-ski"], "notes": "Oz and Vaujany may open sector by sector."},
     "les-deux-alpes":  {"open": "2026-11-28", "close": "2027-05-02", "sources": ["alpy-fr", "guide-ski"], "notes": "Possible short glacier opening at Toussaint (alpy only)."},
     "chamonix":        {"open": "2026-11-28", "full": "2026-12-19", "sources": ["alpy-fr", "guide-ski"], "notes": "Grands Montets (and Flegere per guide-ski) 28 Nov; Brevent and Balme 12 Dec; whole valley 19 Dec."},
+    "avoriaz":         {"early": "2026-11-28", "open": "2026-12-11", "sources": ["avoriaz.com", "seeavoriaz.com"], "notes": "Recorded 29 Nov 2026 when Avoriaz joined the roster, not on 4 Nov, so the early date was already under way and tests nothing. Early = pre-opening weekend 28-29 Nov (avoriaz.com); open = 11 Dec (seeavoriaz.com, 'scheduled to open'). No closing date found."},
     "verbier":         {"early": "2026-10-31", "open": "2026-12-05", "sources": ["alpy-ch"], "notes": "Sources disagree: 31 Oct, 14 Nov and 5 Dec all cited. 4 Vallees link ~2 weeks after."},
     "saas-fee":        {"early": "2026-10-31", "sources": ["alpy-ch"], "notes": "Alpin Express to the glacier, Fri-Sun at first, then daily. No main-season date given."},
     "andermatt":       {"open": "2026-11-14", "full": "2026-12-12", "sources": ["skiinfo-de", "powderguide"], "notes": "12 Dec is the Oberalp/Sedrun link."},
