@@ -10,7 +10,13 @@ import unicodedata
 # Normalised statuses. 'seasonal' means the lift is not operating in this part
 # of the season at all, which is a different thing from being shut today —
 # keeping them apart is what lets "why was it closed?" be answered later.
-OPEN, CLOSED, HOLD, SEASONAL, UNKNOWN = "open", "closed", "hold", "seasonal", "unknown"
+# 'scheduled' (added 30 Nov 2026) is "due to open today, not running yet": the
+# 07:00 UTC boards list the day's lifts as "Forecast"/"Prévision" before they
+# start. It used to be folded into 'seasonal', so a morning snapshot could not
+# tell "about to open" from "shut for the season". Like 'seasonal' it is left
+# out of the model's open/closed/hold counts and kept in the headline total.
+OPEN, CLOSED, HOLD, SEASONAL, SCHEDULED, UNKNOWN = (
+    "open", "closed", "hold", "seasonal", "scheduled", "unknown")
 
 _STATUS_WORDS = {
     OPEN: {"open", "opened", "o", "ouvert", "ouverte", "offen", "geoffnet", "aperto",
@@ -23,10 +29,11 @@ _STATUS_WORDS = {
            "interrupted", "temporarily closed", "attente", "en attente", "sospeso",
            "unterbrochen", "delayed", "on_hold"},
     SEASONAL: {"out of period", "outofperiod", "seasonal", "closed for season",
-               "hors periode", "hors saison", "prevision", "forecast", "planned",
-               "scheduled", "not open yet", "saison beendet", "ausser betrieb",
-               # Montgenevre's "should open": due later, not running now
-               "devrait ouvrir"},
+               "hors periode", "hors saison", "not open yet", "saison beendet",
+               "ausser betrieb"},
+    SCHEDULED: {"prevision", "forecast", "planned", "scheduled",
+                # Montgenevre's "should open": due to open, not running now
+                "devrait ouvrir"},
 }
 
 _LOOKUP = {word: status for status, words in _STATUS_WORDS.items() for word in words}
@@ -47,7 +54,7 @@ def normalise_status(raw: str | None) -> str:
     if text in _LOOKUP:
         return _LOOKUP[text]
     # Fall back to substring matching for wordier phrasings.
-    for status in (HOLD, SEASONAL, OPEN, CLOSED):
+    for status in (HOLD, SEASONAL, SCHEDULED, OPEN, CLOSED):
         for word in _STATUS_WORDS[status]:
             if len(word) > 3 and word in text:
                 return status

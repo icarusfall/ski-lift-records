@@ -13,7 +13,7 @@ Mechanical lift picto suffixes (everything else is piste/luge/ludique):
 Status mapping:
   title contains "Ouvert"   -> open
   title contains "Ferm"     -> closed  (handles Fermé encoding variants)
-  title contains "Prévision"-> closed  (forecast, not yet open)
+  title contains "Prévision"-> scheduled  (forecast, not yet open)
 
 Known working URLs:
   Les Arcs   https://en.lesarcs.com/lifts-slopes-status
@@ -58,7 +58,7 @@ def _status_from_title(title: str) -> str | None:
     if "ferm" in t:           # covers Fermé and encoding variants
         return "closed"
     if "prévision" in t or "prevision" in t:
-        return "seasonal"
+        return "scheduled"
     if "ouvert" in t:
         return "open"
     return normalise_status(title)
