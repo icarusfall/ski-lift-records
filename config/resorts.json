@@ -152,8 +152,8 @@
     "top_altitude_m": 3226,
     "latitude": 45.5733,
     "longitude": 6.8269,
-    "scraper": "kgpistes",
-    "primary_url": "https://en.lesarcs.com/lifts-slopes-status",
+    "scraper": "lesarcs",
+    "primary_url": "https://www.lesarcs.com/en/practical-guide-les-arcs/ski-resorts-and-ski-lifts",
     "bergfex_slug": "les-arcs-bourg-saint-maurice",
     "snow": {
       "parser": "lesarcs",
