@@ -128,6 +128,7 @@ def collect_all(resort_filter: str | None = None, slot: str = "midday",
     print(f"{'='*60}\n")
 
     results = []
+    exceptions = 0
     for resort in resorts:
         print(f"  [{resort['id']}] {resort['name']} ({resort['scraper']})...")
         try:
@@ -176,13 +177,27 @@ def collect_all(resort_filter: str | None = None, slot: str = "midday",
 
         except Exception as e:
             print(f"         EXCEPTION: {e}")
+            exceptions += 1
 
         # Small delay between resorts using bergfex to avoid rate limits
         if resort.get("scraper") == "bergfex":
             time.sleep(3)
 
-    print(f"\n  Done. {sum(1 for r in results if not r['snap'].error)}/{len(results)} succeeded.\n")
+    # Count against every resort tried: a resort that raised has no result, so
+    # "0/0 succeeded" is what 28-30 Nov 2026 printed while every write failed.
+    ok = sum(1 for r in results if not r["snap"].error)
+    print(f"\n  Done. {ok}/{len(resorts)} succeeded, {len(results)} stored, "
+          f"{exceptions} raised.\n")
+    if resorts and exceptions == len(resorts):
+        global ALL_FAILED
+        ALL_FAILED = True
+        print(f"  Every resort raised; nothing was stored ({len(resorts)} tried).\n")
     return results
+
+
+# Set when every resort in a run raised, so the process can exit non-zero after
+# the independent top-ups below have run and Railway shows the run as failed.
+ALL_FAILED = False
 
 
 def main():
@@ -224,6 +239,12 @@ def main():
     # run is always an explicit request, so it proceeds regardless.
     if resort_filter is None and not check_collection_gate(force):
         return
+
+    # Apply any new columns before writing. Schema changes used to wait for a
+    # manual --init-db, so the snow_source column merged on 27 Nov 2026 never
+    # reached production and every write failed for three days. Every
+    # statement is IF NOT EXISTS, so this is cheap and safe to repeat.
+    init_db()
 
     collect_all(resort_filter, slot=slot, catch_up=catch_up)
 
@@ -274,3 +295,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if ALL_FAILED:
+        sys.exit(1)
