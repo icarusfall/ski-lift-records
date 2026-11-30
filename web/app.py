@@ -1291,6 +1291,7 @@ def api_lift_stats():
                    COUNT(*) FILTER (WHERE lr.status = 'closed')   AS days_closed,
                    COUNT(*) FILTER (WHERE lr.status = 'hold')     AS days_hold,
                    COUNT(*) FILTER (WHERE lr.status = 'seasonal') AS days_seasonal,
+                   COUNT(*) FILTER (WHERE lr.status = 'scheduled') AS days_scheduled,
                    -- days the lift was meant to be running: seasonal closures
                    -- are excluded so they don't dilute a lift's reliability
                    COUNT(*) FILTER (WHERE lr.status IN ('open', 'closed', 'hold'))

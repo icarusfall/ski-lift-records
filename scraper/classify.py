@@ -470,7 +470,7 @@ def _recount_sql() -> str:
         FROM lift_readings lr
         JOIN lifts raw ON raw.id = lr.lift_id
         JOIN lifts l ON l.id = COALESCE(raw.alias_of, raw.id)
-        WHERE lr.status IN ('open', 'closed', 'hold', 'seasonal')
+        WHERE lr.status IN ('open', 'closed', 'hold', 'seasonal', 'scheduled')
           AND l.kind = 'lift'
         GROUP BY lr.snapshot_id
     """

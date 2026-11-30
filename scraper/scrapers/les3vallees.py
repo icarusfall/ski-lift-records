@@ -20,7 +20,7 @@ HTML structure:
 Status mapping:
   tag--success -> open
   tag--error   -> closed
-  tag--warning -> open  (Forecast = scheduled, lifts will open)
+  tag--warning -> scheduled  (Forecast: due to open today, not running yet)
   tag--disabled -> skip (off season)
 """
 
@@ -50,7 +50,7 @@ SECTION_MAP = {
 STATUS_MAP = {
     "tag--success": "open",
     "tag--error": "closed",
-    "tag--warning": "seasonal",   # Forecast: due to open later, not open now
+    "tag--warning": "scheduled",  # Forecast: due to open today, not running yet
     "tag--disabled": "seasonal",  # off season — kept, so the total stays honest
 }
 

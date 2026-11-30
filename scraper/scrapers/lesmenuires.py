@@ -8,8 +8,8 @@ Structure:
 
 Status values:
   "open"      -> open
-  "scheduled" -> open  (normal operating day, no live update yet)
-  "delayed"   -> closed
+  "scheduled" -> scheduled  (due to open today, no live update yet)
+  "delayed"   -> hold
   "closed"    -> closed
 
 Sectors and which resort_id they map to:
@@ -45,7 +45,7 @@ def _status(raw: str) -> str:
     if raw == "delayed":
         return "hold"
     if raw == "scheduled":
-        return "seasonal"
+        return "scheduled"
     return normalise_status(raw)
 
 
