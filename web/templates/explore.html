@@ -3316,6 +3316,19 @@ function soFarChart(D, M, past, cur, lastIdx) {
     });
     return d;
   };
+  // The days ERA5 has not reached yet (about six behind), shaded so the
+  // season's line reads as late rather than stalled.
+  const todayMd = new Date().toISOString().slice(5, 10);
+  const todayIdx = cur ? D.days.indexOf(todayMd === "02-29" ? "02-28" : todayMd) : -1;
+  const gap = lastIdx >= 0 && todayIdx > lastIdx;
+  if (gap) {
+    svg.appendChild(el("rect", { x: x(lastIdx), y: m.t, width: x(todayIdx) - x(lastIdx),
+      height: h - m.t - m.b, fill: MUTED, "fill-opacity": 0.14 }));
+    svg.appendChild(el("line", { x1: x(todayIdx), x2: x(todayIdx), y1: m.t, y2: h - m.b,
+      stroke: MUTED, "stroke-width": 1 }));
+    svg.appendChild(el("text", { x: x(todayIdx) + 4, y: m.t + 10, "font-size": 10,
+      fill: MUTED, text: "today" }));
+  }
   for (const s of pastS)
     svg.appendChild(el("path", { d: path(s.v), fill: "none", stroke: "#a9a79f",
       "stroke-width": 1, "stroke-opacity": 0.35 }));
@@ -3359,6 +3372,9 @@ function soFarChart(D, M, past, cur, lastIdx) {
       const rk = vals.filter(s => s.v[i] > c).length + 1;
       rows += `<tr><td style="color:${SERIES[1]}">${seasonLabel(cur.season)}</td>`
             + `<td>${fmt(c, M.dp)} ${M.unit}</td><td>${ordinal(rk)} of ${vals.length + 1}</td></tr>`;
+    } else if (gap && i > lastIdx && i <= todayIdx) {
+      rows += `<tr><td style="color:${SERIES[1]}">${seasonLabel(cur.season)}</td>`
+            + `<td colspan="2">not in the record yet</td></tr>`;
     }
     if (near) rows += `<tr><td>${seasonLabel(near.season)}</td><td>${fmt(near.v[i], M.dp)} ${M.unit}</td><td>nearest line</td></tr>`;
     if (med[i] != null) rows += `<tr><td>Median</td><td>${fmt(med[i], M.dp)} ${M.unit}</td><td></td></tr>`;
@@ -3387,6 +3403,8 @@ function soFarChart(D, M, past, cur, lastIdx) {
   if (past.length) key("1.5px solid rgba(169,167,159,0.6)", "Each earlier season, "
     + seasonLabel(past[0].season) + " to " + seasonLabel(past[past.length - 1].season));
   key(`2px dashed ${INK2}`, "Median of the earlier seasons");
+  if (gap) key("10px solid rgba(120,120,120,0.22)",
+    "Not in the record yet: ERA5 runs about six days behind");
   wrap.appendChild(lg);
   wrap.appendChild(svg);
   return wrap;

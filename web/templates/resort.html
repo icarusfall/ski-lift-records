@@ -494,6 +494,20 @@ function drawSoFar() {
   svg.appendChild(el("path", { d: path(band.map(b => b && b.mean)), fill: "none", stroke: INK2,
     "stroke-width": 2, "stroke-dasharray": "6 4" }));
 
+  // The days ERA5 has not reached yet. It runs about six days behind, so
+  // without this the line looks stalled rather than late (raised 4 Dec 2026).
+  const todayMd = new Date().toISOString().slice(5, 10);
+  const todayIdx = SF.days.indexOf(todayMd === "02-29" ? "02-28" : todayMd);
+  const inGap = i => lastIdx >= 0 && i > lastIdx && i <= todayIdx;
+  if (lastIdx >= 0 && todayIdx > lastIdx) {
+    svg.appendChild(el("rect", { x: X(lastIdx), y: m.t, width: X(todayIdx) - X(lastIdx),
+      height: H - m.t - m.b, fill: MUTED, "fill-opacity": 0.14 }));
+    svg.appendChild(el("line", { x1: X(todayIdx), x2: X(todayIdx), y1: m.t, y2: H - m.b,
+      stroke: MUTED, "stroke-width": 1 }));
+    svg.appendChild(el("text", { x: X(todayIdx) + 4, y: H - m.b - 6, "font-size": 11,
+      fill: MUTED, text: "today" }));
+  }
+
   // This season's opening dates.
   const idxOf = iso => SF.days.indexOf(iso.slice(5));
   const shown = [];
@@ -521,7 +535,8 @@ function drawSoFar() {
     const c = el("rect", { x: X(i) - colW / 2, y: m.t, width: colW + 0.5, height: H - m.t - m.b, fill: "transparent" });
     c.addEventListener("mouseenter", () => {
       tip.textContent = mdLabel(d) + ": normal " + (band[i] ? fmt(band[i].mean, 0) + " " + M.unit : "—")
-        + (curS[i] != null ? ", this season " + fmt(curS[i], 0) + " " + M.unit : "");
+        + (curS[i] != null ? ", this season " + fmt(curS[i], 0) + " " + M.unit : "")
+        + (inGap(i) ? ", this season not in the record yet" : "");
     });
     svg.appendChild(c);
   });
@@ -534,6 +549,9 @@ function drawSoFar() {
   keyItem("border-color:" + INK2 + ";border-top-style:dashed", "average of " + baseName);
   if (past.length > 10) keyItem("border-top-width:10px;border-color:rgba(42,120,214,0.2)", "8 seasons in 10 fell in here");
   else keyItem("border-top-width:1px;border-color:" + MUTED, "each earlier season (hover for which)");
+  if (lastIdx >= 0 && todayIdx > lastIdx)
+    keyItem("border-top-width:10px;border-color:rgba(120,120,120,0.22)",
+      "not in the record yet (" + (todayIdx - lastIdx) + " days)");
   if (openingMarks().length) {
     keyItem("width:0;height:12px;border-top:0;border-left:1.2px dashed " + INK2, "announced dates");
     keyItem("width:0;height:12px;border-top:0;border-left:2px solid #276749", "lifts seen running");
