@@ -190,7 +190,7 @@ let RESORTS = [];       // [{id,name,area,country,alt}] in dashboard order
 let byResort = new Map();   // id -> Map(date -> row)
 let selection = [];         // ordered resort ids (max 8)
 let slotOf = new Map();     // resort id -> colour slot (stable while selected)
-let dFrom = "", dTo = "";
+let dFrom = "", dTo = "", DEFAULT_SEASON = null;
 let tab = "heatmap";
 let metric = "pct";
 let leagueSort = { key: "avg", asc: true };
@@ -318,15 +318,22 @@ async function load() {
   // Alphabetical by the name actually on screen.
   RESORTS.sort((a, b) => a.name.localeCompare(b.name));
 
-  // default range: the season with the most data
+  // Default range: the newest season, once it has a week of days. It used to
+  // be the season with the most data, which kept the page on last season all
+  // through the next one's first months, so recent readings looked missing
+  // (raised 7 Dec 2026). A brand-new season with only a few days falls back
+  // to the fullest one.
   const bySeason = new Map();
   for (const r of ROWS) {
     const s = seasonOf(r.date);
     if (!bySeason.has(s)) bySeason.set(s, new Set());
     bySeason.get(s).add(r.date);
   }
-  let best = null;
-  for (const [s, dates] of bySeason) if (!best || dates.size > bySeason.get(best).size) best = s;
+  const newest = [...bySeason.keys()].sort().pop();
+  let best = newest;
+  if (bySeason.get(newest).size < 7)
+    for (const [s, dates] of bySeason) if (dates.size > bySeason.get(best).size) best = s;
+  DEFAULT_SEASON = best;
   const dates = [...bySeason.get(best)].sort();
   dFrom = dates[0]; dTo = dates[dates.length - 1];
 
@@ -431,13 +438,16 @@ function buildPresets(bySeason) {
     $("#dFrom").value = from; $("#dTo").value = to;
     markPreset(e.target); render();
   }});
+  let chosen = null;
   for (const [s, ds] of [...bySeason.entries()].sort()) {
     const dates = [...ds].sort();
-    host.appendChild(mk("Season " + s, dates[0], dates[dates.length - 1]));
+    const btn = mk("Season " + s, dates[0], dates[dates.length - 1]);
+    if (s === DEFAULT_SEASON) chosen = btn;
+    host.appendChild(btn);
   }
   const all = ROWS.map(r => r.date).sort();
   host.appendChild(mk("All data", all[0], all[all.length - 1]));
-  markPreset(host.querySelector(".preset"));
+  markPreset(chosen || host.querySelector(".preset"));
 }
 function markPreset(btn) {
   document.querySelectorAll(".preset").forEach(b => b.classList.toggle("active", b === btn));
