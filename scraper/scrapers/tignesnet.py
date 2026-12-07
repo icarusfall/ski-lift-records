@@ -28,11 +28,16 @@ Station 664 is Val d'Isère on the same proxy (empty before its 28 Nov opening).
 
 Early in the season the board lists only the lifts due to run (14 on 27 Nov,
 against 44 on seetignes's full board), so the total grows as sectors open.
-A board whose newest lift stamp is older than STALE_AFTER_DAYS is an error.
+A board whose newest lift stamp is not from today (Alpine time) is an error.
+It used to be allowed two days, and on 7 Dec 2026 that was found to have let
+Tignes's board, frozen at 08:16 on 4 Dec, through as four fresh readings on
+5-6 Dec (every lift and message identical). The boards are stamped by about
+08:00 local, ahead of the 09:15 morning run, so a live board always has
+today's stamp; Val d'Isere's carried stamps through the afternoon.
 """
 
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 from bs4 import BeautifulSoup
@@ -41,7 +46,10 @@ from .base import LiftStatus, ResortSnapshot, normalise_status
 
 URL = "https://www.tignes.net/wp-admin/admin-ajax.php"
 PAGE = "https://www.tignes.net/ski/domaine-skiable/ouvertures-temps-reel"
-STALE_AFTER_DAYS = 2
+# Alpine date. A fixed UTC+1 rather than zoneinfo, whose database the Railway
+# image may lack; summer time only moves the date between 22:00 and 23:00 UTC,
+# when nothing runs.
+ALPS = timezone(timedelta(hours=1))
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; ski-lift-records/1.0; hobby research)",
@@ -131,7 +139,7 @@ def scrape(resort_id: str = "tignes", station: str = "653") -> ResortSnapshot:
     elif newest is None:
         snapshot.lifts = []
         snapshot.error = "No update stamp on the tignes.net board - treated as stale"
-    elif (date.today() - newest).days > STALE_AFTER_DAYS:
+    elif newest != datetime.now(ALPS).date():
         snapshot.lifts = []
         snapshot.error = f"tignes.net board is stale (last updated {newest})"
     return snapshot
